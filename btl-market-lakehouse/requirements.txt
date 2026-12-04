@@ -1,4 +1,4 @@
-pandas>=2.2
+pandas>=2.2,<3  # pandas 3 turns NaN into "NaN" strings in alert payloads (test_sinks fails)
 pyarrow>=15.0
 numpy>=1.26
 requests>=2.31

@@ -1,12 +1,14 @@
 PYTHON ?= python3
 
-.PHONY: help venv install samples demo test lint verify dev-up dev-down topics cassandra-init api branches
+.PHONY: help venv install samples demo demo-b show-b test lint verify dev-up dev-down topics cassandra-init api branches
 
 help:
 	@echo "Targets:"
 	@echo "  install         Install Python dependencies"
 	@echo "  samples         Generate JSONL samples in contracts/samples"
 	@echo "  demo            Run local pandas pipeline (no Kafka/Spark needed)"
+	@echo "  demo-b          Run the real Spark speed layer on sample files (needs Java 17)"
+	@echo "  show-b          Print the tables written by demo-b"
 	@echo "  test            Run pytest"
 	@echo "  lint            Run compileall + ruff (if installed)"
 	@echo "  verify          Verify demo output"
@@ -27,6 +29,16 @@ samples:
 
 demo:
 	$(PYTHON) scripts/run_local_demo.py
+
+# Speed layer (B) on sample files: Spark local, no Kafka/Cassandra. Output Parquet in data/speed.
+demo-b: samples
+	rm -rf data/speed data/checkpoints-speed
+	spark-submit streaming/job.py --source files --input contracts/samples --available-now \
+	  --output-mode parquet --parquet-path data/speed --checkpoint-root data/checkpoints-speed --metrics-port 0
+	$(PYTHON) scripts/show_speed_output.py --path data/speed
+
+show-b:
+	$(PYTHON) scripts/show_speed_output.py --path data/speed
 
 test:
 	$(PYTHON) -m pytest
