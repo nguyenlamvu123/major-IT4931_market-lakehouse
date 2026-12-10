@@ -45,3 +45,12 @@
   Docker không đọc file này. Image vì thế kéo theo cả `tests/`, `data/` và có thể cả `.env`.
 - Giải pháp: chuyển thành `ingest/Dockerfile.dockerignore` (BuildKit đọc file đặt cạnh
   Dockerfile).
+
+## 2026-12-04: `minio/minio` và `minio/mc` bị gỡ khỏi Docker Hub khi chạy Docker Compose thật
+
+- Hiện tượng: `docker compose up` báo `pull access denied for minio/minio` và `quay.io/minio/minio` cũng không còn truy cập công khai được do MinIO gỡ image cộng đồng khỏi Docker Hub.
+- Ảnh hưởng: không dựng được MinIO local để kiểm thử Kafka Connect S3 sink và replay từ bronze.
+- Phát hiện bằng: chạy stack thật lần đầu trên Ubuntu 26 (`Docker 29.10`, `Docker Compose v5.8`).
+- Các cách đã thử: kiểm tra `quay.io/minio/minio` (lỗi), `cgr.dev/chainguard/minio` (chạy được nhưng non-root uid 65532), và `pgsty/minio:latest` (tương thích hoàn toàn với named volume chuẩn).
+- Giải pháp + số liệu trước/sau: dùng `pgsty/minio:latest` cho MinIO server và dùng `boto3` ngay trong image `btl/ingest:dev` cho bước `minio-init` tạo bucket `lake`, `checkpoints` (không cần kéo thêm image `mc`). Sau khi sửa, `s3-sink-bronze` chạy ổn định 3/3 task và ghi file JSON đúng phân vùng `bronze/<topic>/dt=YYYY-MM-DD/`.
+- Bài học: mọi tag image bên thứ ba cần được kiểm chứng pull thật; nên ghi nhận thay đổi này cho vai D cập nhật sang `infra/docker-compose.dev.yml` và manifest K8s.
