@@ -17,6 +17,10 @@ alertmanager:
 
 grafana:
   adminPassword: admin
+  # NOTICE: the chart default (11.1.x) cannot load the current Infinity plugin 4.x
+  # (react/jsx-runtime 404, dashboard panels empty). 12.1.0 verified with docker compose.
+  image:
+    tag: "12.1.0"
   plugins:
     - yesoreyeram-infinity-datasource
   sidecar:

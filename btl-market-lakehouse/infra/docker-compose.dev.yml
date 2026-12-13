@@ -63,7 +63,7 @@ services:
     # NOTICE:
     # MinIO stopped publishing community Docker images in late 2025; existing tags remain
     # pullable. Pin a release instead of :latest so every laptop runs the same server.
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     container_name: btl-minio
     command: server /data --console-address ":9001"
     environment: *minio-credentials
@@ -76,7 +76,7 @@ services:
       - market
 
   minio-init:
-    image: minio/mc:latest
+    image: pgsty/mc:RELEASE.2026-12-07T07-00-00Z
     container_name: btl-minio-init
     depends_on:
       - minio

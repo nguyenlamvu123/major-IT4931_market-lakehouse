@@ -34,9 +34,9 @@ spec:
     spec:
       containers:
         - name: minio
-          # NOTICE: community images are frozen since late 2025; pinned to a released tag
-          # (same as infra/docker-compose.dev.yml).
-          image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+          # NOTICE: minio/minio and minio/mc were removed from Docker Hub (late 2025, pull
+          # fails). pgsty/* rebuilds the same upstream releases, multi-arch (arm64 for M1).
+          image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
           args: ["server", "/data", "--console-address", ":9001"]
           ports:
             - containerPort: 9000
@@ -111,7 +111,7 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: mc
-          image: minio/mc:latest
+          image: pgsty/mc:RELEASE.2026-12-07T07-00-00Z
           command: ["/bin/sh", "-c"]
           args:
             - |
