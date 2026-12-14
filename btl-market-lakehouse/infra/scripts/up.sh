@@ -104,8 +104,11 @@ release() {
   local name="$1" chart="$2" namespace="$3" version="$4" values="$5"
   shift 5
   log "helm ${name} (${chart} ${version}) -> ns ${namespace}"
+  local pin=(--version "${version}")
+  # A chart given as a .tgz URL is already pinned by its file name.
+  [[ "${chart}" == https://* ]] && pin=()
   helm upgrade --install "${name}" "${chart}" --namespace "${namespace}" --create-namespace \
-    --version "${version}" -f "${HELM_DIR}/${values}" --wait --timeout 15m "$@"
+    ${pin[@]+"${pin[@]}"} -f "${HELM_DIR}/${values}" --wait --timeout 15m "$@"
 }
 
 release cert-manager jetstack/cert-manager cert-manager "${CERT_MANAGER_CHART_VERSION}" cert-manager-values.yaml
@@ -114,7 +117,12 @@ release kube-prometheus-stack prometheus-community/kube-prometheus-stack monitor
 release strimzi strimzi/strimzi-kafka-operator kafka "${STRIMZI_CHART_VERSION}" strimzi-values.yaml
 release k8ssandra-operator k8ssandra/k8ssandra-operator cassandra "${K8SSANDRA_CHART_VERSION}" \
   k8ssandra-operator-values.yaml
-release spark-operator spark-operator/spark-operator spark "${SPARK_OPERATOR_CHART_VERSION}" \
+# NOTICE: the kubeflow Helm repo index lists a sha256 for spark-operator 2.0.2 that no
+# longer matches the re-uploaded GitHub release asset (b509d12d...). Helm 4 verifies that
+# digest and refuses the chart ("downloaded content digest mismatched"), so install the
+# release .tgz directly. Checked 2026-12-14: the asset's Chart.yaml is version 2.0.2.
+SPARK_OPERATOR_CHART_URL="https://github.com/kubeflow/spark-operator/releases/download/v${SPARK_OPERATOR_CHART_VERSION}/spark-operator-${SPARK_OPERATOR_CHART_VERSION}.tgz"
+release spark-operator "${SPARK_OPERATOR_CHART_URL}" spark "${SPARK_OPERATOR_CHART_VERSION}" \
   spark-operator-values.yaml
 
 log "5/8 platform manifests (Kafka, topics, MinIO, K8ssandra, jobs, market-api, monitors)"
