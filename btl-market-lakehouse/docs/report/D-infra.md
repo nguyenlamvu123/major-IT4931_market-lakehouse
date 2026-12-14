@@ -38,7 +38,10 @@
 | Kill -9 speed layer | 0 nến thiếu, 0 nến lệch `trade_count`/`volume` (48/48 nến 1m, 12/12 nến 5m); nến mới 16 s sau khi bật lại | 2026-12-14, Docker demo |
 | Cassandra dừng 30 s | API 503 sau ≤ 2 s, 200 lại sau 54 s; speed layer chết 3 lần, bật lại từ checkpoint; 0 nến thiếu/lệch | như trên |
 | Kafka dừng 30 s | 0 bản ghi mất, 0 nến thiếu/lệch; nến mới 6 s sau khi broker lên; speed layer không chết | như trên |
-| `make up` trên minikube (thời gian, RAM toàn cụm) | *[đo trên Mac]* | minikube 6 CPU/16 GB, MacBook M1 Max |
+| `make up` trên minikube | Chạy hết 9 bước; ≈ 1 giờ tính cả 4 lần dừng sửa lỗi (lần chạy sạch chưa đo); build + nạp 6 image ≈ 15 phút | 2026-12-14, minikube 6 CPU/16 GB, K8s v1.31.4, MacBook M1 Max |
+| RAM/CPU cụm lúc đủ tải | 11,21 GiB/16 GiB (70 %), ≈ 1,77 core | như trên, `docker stats` |
+| Xoá driver speed layer trên K8s | driver mới chạy sau ≈ 5 s; 40/40 nến 1m liên tục, không thiếu phút | 2026-12-14 06:05 UTC, như trên |
+| Batch một lần (`make batch-once`) | silver 160 ngày 112 s, gold 91 s, Cassandra 61 s, KMeans 71 s (≈ 6 phút) | như trên |
 | market-api p95 | 5–20 ms trong tiến trình, chưa gồm mạng/Cassandra; *[đo trên cụm]* | 2026-11-12 |
 
 ## 4. Bài học
@@ -47,7 +50,13 @@
    ghi idempotent (upsert theo khoá `symbol, day, window_start`). Thử lỗi Cassandra cho thấy
    để driver chết rồi bật lại còn an toàn hơn cố retry bên trong batch.
 2. Chỉ test tĩnh (kubeconform) không bắt được lỗi thứ tự triển khai (image build sau Helm) và
-   lỗi image bị gỡ khỏi registry. Cần chạy thật ít nhất một lần trên máy sạch.
+   lỗi image bị gỡ khỏi registry. Cần chạy thật ít nhất một lần trên máy sạch. Lần chạy thật
+   đầu tiên trên Mac (2026-12-14) lộ thêm 5 lỗi mà 243 test không bắt được: script đọc `.env`
+   thoát im lặng khi thiếu biến (`set -o pipefail`); Helm 4 từ chối chart Spark Operator vì
+   mã sha256 trong index lệch với file release; chart Airflow kẹt khi cài với `--wait` (job
+   migrate là hook chạy sau, scheduler lại chờ migrate); plugin S3 10.5.17 gọi hàm Kafka 3.9
+   đã bỏ (`Utils.join`); script thử lỗi chờ driver mới khác tên trong khi Spark Operator dùng
+   lại tên cũ. Mỗi lỗi đều sửa được trong vài phút khi đọc đúng log.
 3. Ghim phiên bản ở mọi tầng (chart, Kubernetes, image Grafana/MinIO). Hai trong bốn lỗi tìm
    thấy khi ghép hệ thống là do "latest" thay đổi bên ngoài nhóm.
 4. Có một đường demo nhẹ (Docker, 1 lệnh) bên cạnh đường K8s đầy đủ giúp cả nhóm thử nhanh và

@@ -38,13 +38,15 @@ replay…) và **kết quả**. Số liệu chi tiết của từng vai có th�
 | 2026-11-12 | Spark local[2], nguồn file, trigger 5 s (`streaming/tools/local_latency_run.py`) | Độ trễ giao dịch → nến 1m: p50 0,48 s, p95 2,10 s; xấu nhất ước tính ≈ 9,3 s; ~940 dòng/s; chi tiết ở `docs/metrics/B-speed.md` trên nhánh B |
 | 2026-12-10 14:42–14:46 UTC | MacBook M1 Max, Docker Kafka + Cassandra, `MODE=live` (Binance, Yahoo, Treasury, Alpaca) | Binance 131–172 tin/s; độ trễ nến 1m p50 1,97 s, p95 5,2 s; max 664 s là nến Yahoo trễ sẵn từ nguồn |
 | 2026-12-14 | Docker demo (Linux 4 CPU), replay ×100, `infra/fault_injection/demo/run.sh` | Kill -9 driver, Cassandra dừng 30 s, Kafka dừng 30 s: cả 3 lần 0 nến thiếu, 0 nến lệch `trade_count`/`volume` |
-| _chưa đo trên cụm_ | Kafka + Cassandra trên minikube | độ trễ `updated_at - last_event_time`, thời gian phục hồi khi xoá pod driver |
+| 2026-12-14 06:05 UTC | minikube (K8s v1.31.4, 6 CPU/16 GB) trên MacBook M1 Max, Binance live, SparkApplication `speed-layer` | Xoá pod driver: Spark Operator tạo driver mới sau 4 s, chạy sau 5 s; 40/40 nến 1m BTCUSDT liên tục 05:31–06:10, không thiếu phút nào (chỉ kiểm tính liên tục, chưa so `trade_count`) |
+| _chưa đo trên cụm_ | Kafka + Cassandra trên minikube | độ trễ `updated_at - last_event_time` (p50/p95) |
 
 ### C: Batch layer
 
 | Ngày | Cấu hình | Kết quả |
 |---|---|---|
 | 2026-11-12 | Spark local[2], dữ liệu giả lập (`batch/jobs/benchmark.py`) | Partition pruning ×2,44; shuffle 200→8 ×5,60; AQE ×2,09; broadcast ×1,04; cache ×1,83; bảng đầy đủ ở `docs/metrics/C-batch.md` trên nhánh C |
+| 2026-12-14 05:37 UTC | minikube, `make batch-once` (SparkApplication: driver 1 core/1 GB, 2 executor 1 core/1 GB), bronze thật (backfill yfinance 3 năm + Binance live) | bronze→silver 160 ngày 112 s; quality 1 lỗi đúng (không có giao dịch cổ phiếu ngày thứ Hai vì thiếu key Alpaca); silver→gold 91 s; gold→Cassandra 61 s; KMeans 71 s; cả pipeline ≈ 6 phút |
 
 ### D: Hạ tầng và dashboard
 
@@ -55,4 +57,5 @@ replay…) và **kết quả**. Số liệu chi tiết của từng vai có th�
 | 2026-12-13 | Nhánh tích hợp A+B+C+D, không cụm | kustomize + kubeconform: 58 resource hợp lệ, 0 lỗi |
 | 2026-12-14 | Docker demo (Linux 4 CPU/15 GB), `make demo-up` replay | Nến 1m có sau ~1 phút; batch + KMeans xong sau ~5 phút; 243/243 test pass |
 | 2026-12-14 | Như trên, thử lỗi | Phát hiện/phục hồi: kill driver → nến mới 16 s sau khi bật lại; Cassandra dừng 30 s → API 503 sau ≤ 2 s, 200 lại sau 54 s; Kafka dừng 30 s → 0 tin mất, nến mới 6 s sau. Chi tiết `docs/lessons/D-fault-injection.md` |
-| _chưa đo_ | minikube 6 CPU/16 GB trên MacBook M1 Max | Thời gian `make up` trên máy sạch; RAM toàn cụm lúc đủ tải |
+| 2026-12-14 | minikube 6 CPU/16 GB trên MacBook M1 Max, `make up` từ máy sạch | Chạy hết 9 bước sau khoảng 1 giờ (11:16–12:14 giờ VN), **tính cả 4 lần dừng để sửa lỗi**; thời gian một lần chạy sạch chưa đo. Build 6 image + nạp vào minikube ≈ 15 phút; Job lược đồ Cassandra 5 phút 44 s |
+| 2026-12-14 05:15 UTC | Như trên, đủ tải (Binance live, speed layer, Kafka Connect, Airflow, Prometheus) | `docker stats`: minikube dùng 11,21 GiB/16 GiB RAM (70 %), CPU ≈ 1,77 core |

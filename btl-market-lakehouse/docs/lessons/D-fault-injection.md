@@ -21,6 +21,7 @@ Kịch bản và lệnh: `infra/fault_injection/README.md`. Ghi ngay khi đo, kh
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-14 02:43 | #2 Driver Spark bị kill (`kill -9`) | Docker demo, xem dưới | ngay (tiến trình mất) | nến mới sau 16 s kể từ lúc bật lại (46 s kể từ lúc kill, gồm 30 s chờ) | 0 | 0 (48/48 nến 1m, 12/12 nến 5m khớp `trade_count`, `volume`) | không (script đóng vai `restartPolicy`) | `infra/fault_injection/demo/run.sh speed-kill` |
 | 2026-12-14 02:51 | #4 Cassandra dừng 30 s | Docker demo | API trả 503 ngay lần thăm dò đầu (2 s) | API 200 lại sau 54 s; nến mới sau 31 s kể từ khi bật Cassandra | 0 | 0 (48/48, 12/12) | không | Speed layer chết 3 lần vì `foreachBatch` ghi Cassandra lỗi, được bật lại, đọc tiếp từ checkpoint. Producer không bị ảnh hưởng |
+| 2026-12-14 06:05 | #2 Driver Spark bị xoá (`kill_spark_driver.sh`) | **minikube**, Binance live | pod bị xoá lúc 06:05:25 | driver mới tạo lúc 06:05:29, chạy lúc 06:05:30 (≈ 5 s); SparkApplication `ATTEMPTS` 1 → 2 | chưa đếm | 40/40 nến 1m liên tục 05:31–06:10, không thiếu phút nào | không | Script gốc chờ mãi vì driver mới trùng tên `speed-layer-driver`; đã sửa để so UID |
 | 2026-12-14 02:55 | #1 Broker Kafka dừng 30 s | Docker demo | producer log `Disconnected` ngay | nến mới sau 6 s kể từ khi bật Kafka | 0 (560 bản ghi, bằng đúng lần chạy không lỗi cùng thời lượng) | 0 (48/48, 24/24) | không | librdkafka giữ message trong bộ đệm (timeout 300 s > 30 s) rồi gửi lại; speed layer không chết, chỉ chờ |
 
 Cấu hình "Docker demo": `make demo-up` trên máy Linux 4 CPU/15 GB của Claude, 1 broker
@@ -28,7 +29,7 @@ Cấu hình "Docker demo": `make demo-up` trên máy Linux 4 CPU/15 GB của Cla
 replay `contracts/samples` tốc độ 100 (khoảng 3 bản ghi/s, thấp: kiểm tính đúng, không kiểm
 tải). Mỗi lần chạy: xoá `ohlcv_1m/5m`, checkpoint mới, so nến trong Cassandra với nến tính
 lại từ toàn bộ bản ghi Kafka của lần thử (`streaming.tools.exactly_once_check`). Kịch bản
-#3, #5, #6, #7 cần cụm K8s (`make up`), chưa đo.
+#3, #5, #6, #7 cần cụm K8s (`make up`), chưa đo. Trên K8s mới đo #2.
 
 ## Bài học
 

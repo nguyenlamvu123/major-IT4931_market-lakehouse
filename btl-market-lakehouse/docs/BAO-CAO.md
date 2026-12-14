@@ -235,13 +235,13 @@ Ghi theo nhật ký `docs/lessons/A-ingest.md`. Đã có sẵn các bài học t
 
 ### 3. Số liệu
 
-| Chỉ số | Local, nguồn file | Docker, Kafka + Cassandra | Cụm *[đo trên cụm]* |
+| Chỉ số | Local, nguồn file | Docker, Kafka + Cassandra | minikube (K8s), 2026-12-14 |
 |---|---|---|---|
 | Độ trễ trade → nến 1m, p95 | 2.10 s | 5.2 s (p50 1.97 s), dữ liệu thật, Mac M1, 2026-12-10 | |
 | Độ trễ xấu nhất ước tính | ≈ 9.3 s | nến Yahoo (GC=F, DXY) tới ~11 phút: dữ liệu nguồn trễ sẵn, không phải do Spark | |
-| Tốc độ xử lý | ~940 dòng/s (local[2]) | Binance 131–172 tin/s xử lý kịp | |
-| Replay sau khi chết giữa batch | 0 nến trùng/lệch | kill -9 driver: 0 nến thiếu/lệch (48/48), 2026-12-14 | |
-| Thời gian phục hồi sau khi driver chết | — | nến mới 16 s sau khi bật lại | |
+| Tốc độ xử lý | ~940 dòng/s (local[2]) | Binance 131–172 tin/s xử lý kịp | Binance live xử lý kịp (nến 1m liên tục trên Grafana) |
+| Replay sau khi chết giữa batch | 0 nến trùng/lệch | kill -9 driver: 0 nến thiếu/lệch (48/48), 2026-12-14 | xoá pod driver: 40/40 nến 1m liên tục, không thiếu phút |
+| Thời gian phục hồi sau khi driver chết | — | nến mới 16 s sau khi bật lại | Spark Operator dựng driver mới, chạy sau ≈ 5 s |
 | Cassandra dừng 30 s / Kafka dừng 30 s | — | 0 nến thiếu/lệch cả hai lần | |
 
 ### 4. Bài học
@@ -355,7 +355,10 @@ Xem `docs/lessons/C-batch.md`. Tóm tắt:
 | Kill -9 speed layer | 0 nến thiếu, 0 nến lệch `trade_count`/`volume` (48/48 nến 1m, 12/12 nến 5m); nến mới 16 s sau khi bật lại | 2026-12-14, Docker demo |
 | Cassandra dừng 30 s | API 503 sau ≤ 2 s, 200 lại sau 54 s; speed layer chết 3 lần, bật lại từ checkpoint; 0 nến thiếu/lệch | như trên |
 | Kafka dừng 30 s | 0 bản ghi mất, 0 nến thiếu/lệch; nến mới 6 s sau khi broker lên; speed layer không chết | như trên |
-| `make up` trên minikube (thời gian, RAM toàn cụm) | *[đo trên Mac]* | minikube 6 CPU/16 GB, MacBook M1 Max |
+| `make up` trên minikube | Chạy hết 9 bước; ≈ 1 giờ tính cả 4 lần dừng sửa lỗi (lần chạy sạch chưa đo); build + nạp 6 image ≈ 15 phút | 2026-12-14, minikube 6 CPU/16 GB, K8s v1.31.4, MacBook M1 Max |
+| RAM/CPU cụm lúc đủ tải | 11,21 GiB/16 GiB (70 %), ≈ 1,77 core | như trên, `docker stats` |
+| Xoá driver speed layer trên K8s | driver mới chạy sau ≈ 5 s; 40/40 nến 1m liên tục, không thiếu phút | 2026-12-14 06:05 UTC, như trên |
+| Batch một lần (`make batch-once`) | silver 160 ngày 112 s, gold 91 s, Cassandra 61 s, KMeans 71 s (≈ 6 phút) | như trên |
 | market-api p95 | 5–20 ms trong tiến trình, chưa gồm mạng/Cassandra; *[đo trên cụm]* | 2026-11-12 |
 
 ### 4. Bài học
@@ -364,7 +367,13 @@ Xem `docs/lessons/C-batch.md`. Tóm tắt:
    ghi idempotent (upsert theo khoá `symbol, day, window_start`). Thử lỗi Cassandra cho thấy
    để driver chết rồi bật lại còn an toàn hơn cố retry bên trong batch.
 2. Chỉ test tĩnh (kubeconform) không bắt được lỗi thứ tự triển khai (image build sau Helm) và
-   lỗi image bị gỡ khỏi registry. Cần chạy thật ít nhất một lần trên máy sạch.
+   lỗi image bị gỡ khỏi registry. Cần chạy thật ít nhất một lần trên máy sạch. Lần chạy thật
+   đầu tiên trên Mac (2026-12-14) lộ thêm 5 lỗi mà 243 test không bắt được: script đọc `.env`
+   thoát im lặng khi thiếu biến (`set -o pipefail`); Helm 4 từ chối chart Spark Operator vì
+   mã sha256 trong index lệch với file release; chart Airflow kẹt khi cài với `--wait` (job
+   migrate là hook chạy sau, scheduler lại chờ migrate); plugin S3 10.5.17 gọi hàm Kafka 3.9
+   đã bỏ (`Utils.join`); script thử lỗi chờ driver mới khác tên trong khi Spark Operator dùng
+   lại tên cũ. Mỗi lỗi đều sửa được trong vài phút khi đọc đúng log.
 3. Ghim phiên bản ở mọi tầng (chart, Kubernetes, image Grafana/MinIO). Hai trong bốn lỗi tìm
    thấy khi ghép hệ thống là do "latest" thay đổi bên ngoài nhóm.
 4. Có một đường demo nhẹ (Docker, 1 lệnh) bên cạnh đường K8s đầy đủ giúp cả nhóm thử nhanh và
@@ -372,13 +381,16 @@ Xem `docs/lessons/C-batch.md`. Tóm tắt:
 
 ## Chương 7. Kết quả phân tích
 
-| Câu hỏi | Panel | Cách đọc | Kết quả *[điền]* |
+| Câu hỏi | Panel | Cách đọc | Kết quả (2026-12-14, cửa sổ 90 ngày) |
 |---|---|---|---|
-| Cổ phiếu và trái phiếu (SPY với TLT) đi cùng hay ngược chiều? | Ma trận tương quan 90 ngày | Hệ số SPY–TLT: âm = ngược chiều (trái phiếu là nơi trú ẩn), dương = cùng chiều (lạm phát chi phối) | |
-| Đường cong lợi suất có đảo ngược không, từ khi nào? | Lợi suất 2Y, 10Y, spread 10Y−2Y | Spread < 0 là đảo ngược; ghi ngày bắt đầu/kết thúc | |
-| Vàng có ngược chiều lợi suất thực không? | Ma trận tương quan (GLD, GC=F với REAL10Y) | Hệ số âm rõ (< −0,3) xác nhận lý thuyết | |
-| Tài sản nào giống nhau về lợi suất/biến động? | Phân cụm KMeans | Cụm nào chứa crypto, cụm nào chứa trái phiếu; silhouette | |
-| Ngày có cảnh báo, tiền chạy về đâu? | Cảnh báo trong ngày + so sánh tài sản | Lấy 2–3 ngày nhiều cảnh báo, so thay đổi SPY, TLT, GLD, DXY cùng ngày | |
+| Cổ phiếu và trái phiếu (SPY với TLT) đi cùng hay ngược chiều? | Ma trận tương quan 90 ngày | Hệ số SPY–TLT: âm = ngược chiều (trái phiếu là nơi trú ẩn), dương = cùng chiều (lạm phát chi phối) | *[chưa đọc: cột SPY, TLT nằm ngoài ảnh chụp]* |
+| Đường cong lợi suất có đảo ngược không, từ khi nào? | Lợi suất 2Y, 10Y, spread 10Y−2Y | Spread < 0 là đảo ngược; ghi ngày bắt đầu/kết thúc | Đường cong mới nhất dốc lên (khoảng 4,2 % ở 1M đến 5,3 % ở 30Y): **không đảo ngược** tại 2026-12-14. Lịch sử spread mới có từ ngày cụm chạy, chưa đủ để nói từ khi nào |
+| Vàng có ngược chiều lợi suất thực không? | Ma trận tương quan (GLD, GC=F với REAL10Y) | Hệ số âm rõ (< −0,3) xác nhận lý thuyết | *[chưa đọc REAL10Y]*. Đọc được: GC=F–GLD 0,91 (hai cách đo vàng khớp nhau); DXY âm với mọi tài sản đọc được (−0,19 đến −0,41), với GLD là −0,40 |
+| Tài sản nào giống nhau về lợi suất/biến động? | Phân cụm KMeans | Cụm nào chứa crypto, cụm nào chứa trái phiếu; silhouette | k = 3: BTCUSDT, ETHUSDT cùng cụm 2 (cột "Biến động" ≈ 0,03); DXY ở cụm 0 (biến động ≈ 0,003). BTC–ETH tương quan 0,86. Cụm của cổ phiếu và trái phiếu *[đọc thêm trên bảng]* |
+| Ngày có cảnh báo, tiền chạy về đâu? | Cảnh báo trong ngày + so sánh tài sản | Lấy 2–3 ngày nhiều cảnh báo, so thay đổi SPY, TLT, GLD, DXY cùng ngày | *[chưa làm: cảnh báo mới có từ 2026-12-14]* |
+
+Nguồn số: dashboard trên minikube ngày 2026-12-14 sau `make batch-once` (bronze = backfill
+yfinance 3 năm + Binance live). Ô *[...]* là chỗ chưa đọc được từ ảnh chụp, không phải kết quả.
 
 ## Chương 8. Lessons learned
 
@@ -405,10 +417,12 @@ không lên: `make demo-up` (Docker, ~1 phút có nến) và video quay sẵn.
 
 **Đạt được**
 
-- Đường dữ liệu đầy đủ A → B → C → D chạy bằng một lệnh, kiểm bằng 243 test tự động.
-- Speed layer: nến 1 phút p95 5,2 s với dữ liệu thật; exactly-once qua 3 kịch bản lỗi.
+- Đường dữ liệu đầy đủ A → B → C → D chạy trên Kubernetes (minikube, MacBook M1 Max) bằng
+  `make up`, kiểm bằng 243 test tự động; cụm đủ tải dùng 11,2 GB RAM.
+- Speed layer: nến 1 phút p95 5,2 s với dữ liệu thật; exactly-once qua 3 kịch bản lỗi trên
+  Docker và xoá driver trên K8s (phục hồi ≈ 5 s, không thiếu nến).
 - Batch layer: bronze → silver → gold, tương quan, đường cong lợi suất, KMeans; bảng tối ưu
-  trước/sau.
+  trước/sau; cả pipeline trên K8s ≈ 6 phút cho 160 ngày.
 - Hai dashboard: thị trường (realtime + batch) và giám sát hệ thống.
 
 **Giới hạn**

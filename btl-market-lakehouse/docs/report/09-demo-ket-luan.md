@@ -5,10 +5,12 @@ không lên: `make demo-up` (Docker, ~1 phút có nến) và video quay sẵn.
 
 **Đạt được**
 
-- Đường dữ liệu đầy đủ A → B → C → D chạy bằng một lệnh, kiểm bằng 243 test tự động.
-- Speed layer: nến 1 phút p95 5,2 s với dữ liệu thật; exactly-once qua 3 kịch bản lỗi.
+- Đường dữ liệu đầy đủ A → B → C → D chạy trên Kubernetes (minikube, MacBook M1 Max) bằng
+  `make up`, kiểm bằng 243 test tự động; cụm đủ tải dùng 11,2 GB RAM.
+- Speed layer: nến 1 phút p95 5,2 s với dữ liệu thật; exactly-once qua 3 kịch bản lỗi trên
+  Docker và xoá driver trên K8s (phục hồi ≈ 5 s, không thiếu nến).
 - Batch layer: bronze → silver → gold, tương quan, đường cong lợi suất, KMeans; bảng tối ưu
-  trước/sau.
+  trước/sau; cả pipeline trên K8s ≈ 6 phút cho 160 ngày.
 - Hai dashboard: thị trường (realtime + batch) và giám sát hệ thống.
 
 **Giới hạn**

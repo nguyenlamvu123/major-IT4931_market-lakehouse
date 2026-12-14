@@ -28,13 +28,13 @@
 
 ## 3. Số liệu
 
-| Chỉ số | Local, nguồn file | Docker, Kafka + Cassandra | Cụm *[đo trên cụm]* |
+| Chỉ số | Local, nguồn file | Docker, Kafka + Cassandra | minikube (K8s), 2026-12-14 |
 |---|---|---|---|
 | Độ trễ trade → nến 1m, p95 | 2.10 s | 5.2 s (p50 1.97 s), dữ liệu thật, Mac M1, 2026-12-10 | |
 | Độ trễ xấu nhất ước tính | ≈ 9.3 s | nến Yahoo (GC=F, DXY) tới ~11 phút: dữ liệu nguồn trễ sẵn, không phải do Spark | |
-| Tốc độ xử lý | ~940 dòng/s (local[2]) | Binance 131–172 tin/s xử lý kịp | |
-| Replay sau khi chết giữa batch | 0 nến trùng/lệch | kill -9 driver: 0 nến thiếu/lệch (48/48), 2026-12-14 | |
-| Thời gian phục hồi sau khi driver chết | — | nến mới 16 s sau khi bật lại | |
+| Tốc độ xử lý | ~940 dòng/s (local[2]) | Binance 131–172 tin/s xử lý kịp | Binance live xử lý kịp (nến 1m liên tục trên Grafana) |
+| Replay sau khi chết giữa batch | 0 nến trùng/lệch | kill -9 driver: 0 nến thiếu/lệch (48/48), 2026-12-14 | xoá pod driver: 40/40 nến 1m liên tục, không thiếu phút |
+| Thời gian phục hồi sau khi driver chết | — | nến mới 16 s sau khi bật lại | Spark Operator dựng driver mới, chạy sau ≈ 5 s |
 | Cassandra dừng 30 s / Kafka dừng 30 s | — | 0 nến thiếu/lệch cả hai lần | |
 
 ## 4. Bài học
