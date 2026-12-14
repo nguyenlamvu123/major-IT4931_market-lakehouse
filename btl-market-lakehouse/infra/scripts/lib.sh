@@ -26,7 +26,9 @@ need() {
 env_value() {
   local key="$1" file="${ENV_FILE:-${ROOT}/.env}"
   [[ -f "${file}" ]] || return 0
-  grep -E "^${key}=" "${file}" | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'
+  # `|| true`: a key missing from .env is normal (callers fall back to defaults), but
+  # grep exits 1 on no match, which under `set -euo pipefail` silently aborts the caller.
+  { grep -E "^${key}=" "${file}" || true; } | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'
 }
 
 # kustomize renders the platform manifests. The load restrictor must be relaxed because
