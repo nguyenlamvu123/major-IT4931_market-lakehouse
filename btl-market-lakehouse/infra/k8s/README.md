@@ -11,9 +11,21 @@ make status    # pod/CR theo namespace
 make down      # gỡ toàn bộ
 ```
 
+## Lần đầu trên Mac M1 (32 GB)
+
+1. Docker Desktop > Settings > Resources: Memory 20 GB, CPUs 8, Disk 100 GB. **Không** bật
+   "Enable Kubernetes" của Docker Desktop (minikube tự dựng cụm riêng).
+2. `brew install minikube kubectl helm kustomize`
+3. Nếu đã có cụm minikube cũ (khác Kubernetes v1.31.4 hoặc ít RAM hơn 16 GB): `minikube delete`.
+4. `caffeinate -dims &` rồi `make up 2>&1 | tee ~/k8s-up.log` (lần đầu 30–45 phút).
+5. `make status`, `make port-forward`, mở Grafana :3000 (admin/admin).
+
+Lỗi giữa chừng: chạy lại `make up` (idempotent). Máy chật: `SKIP_AIRFLOW=1 make up`.
+
 ## Thứ tự dựng (`infra/scripts/up.sh`)
 
-1. `minikube start --cpus 6 --memory 16g`
+0. Kiểm tra Docker Desktop đủ RAM, tạo cụm `minikube start --kubernetes-version v1.31.4 --cpus 6 --memory 16g`
+1. Build 6 image `btl/*:dev` (arm64) và `minikube image load` (trước Helm, vì Airflow và market-api dùng các image này)
 2. Helm (phiên bản chốt trong `helm/versions.env`; Strimzi 0.45 với Kafka 3.9.0, cùng
    version với compose và với KafkaConnect của A):
    - cert-manager

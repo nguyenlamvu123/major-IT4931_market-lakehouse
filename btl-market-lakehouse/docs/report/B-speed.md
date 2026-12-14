@@ -28,13 +28,14 @@
 
 ## 3. Số liệu
 
-| Chỉ số | Local (đã đo) | Cụm *[đo trên cụm]* |
-|---|---|---|
-| Độ trễ trade → nến 1m, p95 | 2.10 s (nguồn file) | |
-| Độ trễ xấu nhất ước tính | ≈ 9.3 s | |
-| Tốc độ xử lý | ~940 dòng/s (local[2]) | |
-| Replay sau khi chết giữa batch | 0 nến trùng/lệch | |
-| Thời gian phục hồi sau khi xoá pod driver | — | |
+| Chỉ số | Local, nguồn file | Docker, Kafka + Cassandra | Cụm *[đo trên cụm]* |
+|---|---|---|---|
+| Độ trễ trade → nến 1m, p95 | 2.10 s | 5.2 s (p50 1.97 s), dữ liệu thật, Mac M1, 2026-12-10 | |
+| Độ trễ xấu nhất ước tính | ≈ 9.3 s | nến Yahoo (GC=F, DXY) tới ~11 phút: dữ liệu nguồn trễ sẵn, không phải do Spark | |
+| Tốc độ xử lý | ~940 dòng/s (local[2]) | Binance 131–172 tin/s xử lý kịp | |
+| Replay sau khi chết giữa batch | 0 nến trùng/lệch | kill -9 driver: 0 nến thiếu/lệch (48/48), 2026-12-14 | |
+| Thời gian phục hồi sau khi driver chết | — | nến mới 16 s sau khi bật lại | |
+| Cassandra dừng 30 s / Kafka dừng 30 s | — | 0 nến thiếu/lệch cả hai lần | |
 
 ## 4. Bài học
 
@@ -43,3 +44,7 @@ Xem `docs/lessons/B-speed.md`. Tóm tắt:
 - Phải đối chiếu cột ghi với CQL bằng test, nếu không lỗi chỉ lộ ra trên cụm.
 - Chỉ báo cần trạng thái liên tục; tính trên từng micro-batch là sai về bản chất.
 - Muốn đạt "dưới 10 s" thì output mode quan trọng hơn mọi tinh chỉnh khác.
+- Watermark 30 s dùng chung cho mọi topic không làm rơi nến vàng/DXY đến trễ ~10 phút: ở
+  update mode Spark 3.5 mở lại state cho cửa sổ cũ, ghi nến rồi xoá state ngay
+  (`test_delayed_yahoo_quote_is_not_dropped_by_crypto_watermark`). Độ trễ lớn của các nến
+  này là do Yahoo, nên đo độ trễ của speed layer phải tách theo nguồn.

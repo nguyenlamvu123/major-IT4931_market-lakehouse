@@ -44,4 +44,4 @@ Sau demo: `bash infra/fault_injection/k8s/restore.sh` để tắt replay.
 |---|---|
 | Grafana trống, ô Nguồn dữ liệu = none | Cassandra đang khởi động lại: chuyển sang dashboard giám sát và giải thích cơ chế 503 (không hiện số giả) |
 | Binance không vào được (mạng hội trường) | Replay cả crypto: chạy `flood_replay.sh` với file crypto (vai A) |
-| Cụm không lên | Chiếu video dự phòng; chạy `make demo` + `make api` trên laptop để vẫn trả lời câu hỏi về logic |
+| Cụm không lên | `make demo-up` (Docker, nến có sau ~1 phút, batch sau ~5 phút), mở Grafana :3000; chiếu video dự phòng trong lúc chờ |
