@@ -3,7 +3,7 @@ KUBECONFORM_CRDS := https://raw.githubusercontent.com/datreeio/CRDs-catalog/main
 
 .PHONY: help venv install samples demo demo-up demo-down report test lint verify smoke \
 	dev-up dev-down topics cassandra-init minio-init api branches \
-	up down images images-local secrets status port-forward apply apps k8s-topics k8s-validate dashboards
+	up down images images-local secrets status port-forward apply apps k8s-topics k8s-validate dashboards batch-once
 
 help:
 	@echo "Laptop (no cluster):"
@@ -32,6 +32,7 @@ help:
 	@echo "  apps            Re-apply role workloads (ingest/k8s, streaming/k8s)"
 	@echo "  status          Pods and custom resources per namespace"
 	@echo "  port-forward    Grafana :3000, API :8000, Airflow :8080, Prometheus :9090, MinIO :9001"
+	@echo "  batch-once      Run the batch pipeline once (silver 160 days + gold today), no Airflow catch-up"
 	@echo "  k8s-topics      Regenerate KafkaTopic CRs from contracts/topics.yaml"
 	@echo "  k8s-validate    kustomize build + kubeconform (if installed)"
 	@echo "  dashboards      Regenerate Grafana dashboards (infra/scripts/build_dashboards.py)"
@@ -113,6 +114,9 @@ status:
 
 port-forward:
 	bash infra/scripts/port-forward.sh
+
+batch-once:
+	bash infra/scripts/batch-once.sh
 
 apply:
 	bash -c 'source infra/scripts/lib.sh && render_platform | kubectl apply -f -'
