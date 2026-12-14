@@ -29,6 +29,10 @@ MINIKUBE_CPUS="${MINIKUBE_CPUS:-6}"
 MINIKUBE_MEMORY="${MINIKUBE_MEMORY:-16g}"
 MINIKUBE_DISK="${MINIKUBE_DISK:-40g}"
 MINIKUBE_DRIVER="${MINIKUBE_DRIVER:-docker}"
+# Pinned: the chart versions in helm/versions.env (Strimzi 0.45, kube-prometheus-stack 61,
+# spark-operator 2.0, Airflow chart 1.15) were released for Kubernetes 1.28-1.32. A newer
+# minikube defaults to a much newer Kubernetes that those charts were never tested on.
+MINIKUBE_K8S_VERSION="${MINIKUBE_K8S_VERSION:-v1.31.4}"
 
 log "0/8 preflight"
 if [[ "${MINIKUBE_DRIVER}" == "docker" ]]; then
@@ -48,10 +52,31 @@ fi
 
 log "1/8 minikube (${MINIKUBE_DRIVER}, ${MINIKUBE_CPUS} CPU, ${MINIKUBE_MEMORY})"
 if ! minikube -p "${MINIKUBE_PROFILE}" status >/dev/null 2>&1; then
-  minikube start -p "${MINIKUBE_PROFILE}" --driver "${MINIKUBE_DRIVER}" \
-    --cpus "${MINIKUBE_CPUS}" --memory "${MINIKUBE_MEMORY}" --disk-size "${MINIKUBE_DISK}"
+  if minikube profile list -o json 2>/dev/null | grep -q "\"Name\":\"${MINIKUBE_PROFILE}\""; then
+    # Existing (stopped) profile: minikube refuses to change its Kubernetes version or
+    # memory, so start it as it is; the check below warns when it differs.
+    minikube start -p "${MINIKUBE_PROFILE}"
+  else
+    minikube start -p "${MINIKUBE_PROFILE}" --driver "${MINIKUBE_DRIVER}" \
+      --kubernetes-version "${MINIKUBE_K8S_VERSION}" \
+      --cpus "${MINIKUBE_CPUS}" --memory "${MINIKUBE_MEMORY}" --disk-size "${MINIKUBE_DISK}"
+  fi
 fi
 kubectl config use-context "${MINIKUBE_PROFILE}" >/dev/null
+# An older profile keeps its own memory and Kubernetes version (minikube ignores --memory
+# on an existing cluster). Warn instead of silently running on a too-small cluster.
+have_k8s="$(kubectl version -o json 2>/dev/null | sed -n 's/.*"gitVersion": *"\(v[0-9.]*\).*/\1/p' | tail -n 1)"
+if [[ -n "${have_k8s}" && "${have_k8s}" != "${MINIKUBE_K8S_VERSION}" ]]; then
+  warn "cụm minikube có sẵn chạy Kubernetes ${have_k8s}, script được thử với ${MINIKUBE_K8S_VERSION}.
+  Nên tạo lại: make down && minikube delete -p ${MINIKUBE_PROFILE} && make up"
+fi
+if [[ "${MINIKUBE_DRIVER}" == "docker" ]]; then
+  node_mb=$(( $(docker inspect "${MINIKUBE_PROFILE}" --format '{{.HostConfig.Memory}}' 2>/dev/null || echo 0) / 1024 / 1024 ))
+  if (( node_mb > 0 && node_mb < ${MINIKUBE_MEMORY%g} * 1024 - 512 )); then
+    warn "cụm minikube có sẵn chỉ có ${node_mb} MB RAM (cần ${MINIKUBE_MEMORY}); pod sẽ bị Pending/OOM.
+  Nên tạo lại: make down && minikube delete -p ${MINIKUBE_PROFILE} && make up"
+  fi
+fi
 
 if [[ "${SKIP_IMAGES:-0}" != "1" ]]; then
   log "2/8 images (linux/arm64 by default) -> minikube"

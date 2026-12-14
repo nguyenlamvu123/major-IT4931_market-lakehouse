@@ -19,6 +19,7 @@ btl-market-lakehouse/**/__pycache__/
 btl-market-lakehouse/.pytest_cache/
 btl-market-lakehouse/.ruff_cache/
 btl-market-lakehouse/data/
+btl-market-lakehouse/logs/
 btl-market-lakehouse/.env
 btl-market-lakehouse/spark-warehouse/
 btl-market-lakehouse/metastore_db/

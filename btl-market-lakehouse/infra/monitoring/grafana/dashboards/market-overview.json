@@ -312,7 +312,7 @@
           "source": "url",
           "format": "table",
           "parser": "backend",
-          "url": "/api/v1/ohlcv?symbol=${symbol}&interval=1m&day=${day}&limit=390",
+          "url": "/api/v1/ohlcv?symbol=${symbol}&interval=1m&day=${day}&limit=1440",
           "url_options": {
             "method": "GET",
             "data": ""

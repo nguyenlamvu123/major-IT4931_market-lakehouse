@@ -189,7 +189,7 @@ def market_dashboard() -> dict:
             "Nến 1 phút realtime + VWAP: ${symbol}",
             "candlestick",
             (0, 8, 16, 11),
-            [_infinity("/api/v1/ohlcv?symbol=${symbol}&interval=1m&day=${day}&limit=390", BAR_COLUMNS)],
+            [_infinity("/api/v1/ohlcv?symbol=${symbol}&interval=1m&day=${day}&limit=1440", BAR_COLUMNS)],
             description="ohlcv_1m, phân vùng (symbol, day). Độ trễ mục tiêu dưới 10 giây (PDF việc B).",
             options=CANDLE_OPTIONS,
         ),

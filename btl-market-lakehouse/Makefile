@@ -1,7 +1,7 @@
 PYTHON ?= python3
 KUBECONFORM_CRDS := https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
 
-.PHONY: help venv install samples demo test lint verify smoke \
+.PHONY: help venv install samples demo demo-up demo-down test lint verify smoke \
 	dev-up dev-down topics cassandra-init minio-init api branches \
 	up down images images-local secrets status port-forward apply apps k8s-topics k8s-validate dashboards
 
@@ -12,6 +12,10 @@ help:
 	@echo "  demo / verify   Run the local pandas pipeline and check its output"
 	@echo "  test / lint     pytest / compileall + ruff"
 	@echo "  api             Run market API on :8000"
+	@echo "One-command demo A+B+C+D on Docker (no cluster, ~8 GB RAM):"
+	@echo "  demo-up         Kafka, Cassandra, producers, Spark speed layer, batch, API, Grafana :3000"
+	@echo "                  (MODE=live for Binance/Yahoo/Treasury/Alpaca instead of replay)"
+	@echo "  demo-down       Stop everything started by demo-up"
 	@echo "Docker Compose (Kafka + MinIO + Cassandra, ~6 GB RAM):"
 	@echo "  dev-up/dev-down Start/stop the dev stack (buckets + CQL schema created on up)"
 	@echo "  topics          Create Kafka topics from contracts/topics.yaml"
@@ -42,6 +46,12 @@ samples:
 
 demo:
 	$(PYTHON) scripts/run_local_demo.py
+
+demo-up:
+	bash scripts/demo/demo-up.sh
+
+demo-down:
+	bash scripts/demo/demo-down.sh
 
 test:
 	$(PYTHON) -m pytest

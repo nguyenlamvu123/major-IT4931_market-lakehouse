@@ -202,3 +202,35 @@ def test_spike_across_micro_batches_reaches_alert_and_indicator_tables(
     assert newest["symbol"] == "SPY"
     assert newest["close"] == 110.0
     assert newest["zscore_30m"] > 10
+
+
+def test_delayed_yahoo_quote_is_not_dropped_by_crypto_watermark(
+    spark, memory_sink, tmp_path
+) -> None:
+    """Live mode: Yahoo publishes 1-minute candles minutes after their start time (CME and
+    ICE data are delayed), while Binance keeps the shared event-time watermark at
+    now - 30 s. Verified on Spark 3.5: the window aggregation in update mode does not drop
+    such rows; it opens a fresh state for the old window, emits the bar and evicts the
+    state in the same batch. So gold/DXY bars still reach Cassandra, only with a large
+    ``speed_bar_latency`` (about 10 minutes, the Yahoo delay itself). This test guards that
+    behaviour: if a Spark upgrade starts filtering late rows, it fails and the slow topics
+    need their own query with a longer watermark."""
+    crypto = json.loads((SAMPLES / "crypto.trades.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    gold = json.loads((SAMPLES / "gold.quotes.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    gold = dict(gold, trade_id="a" * 16, event_time=crypto["event_time"] - 10 * 60_000)
+    later_crypto = dict(crypto, trade_id="b" * 16, event_time=crypto["event_time"] + 60_000)
+    input_dir = tmp_path / "delayed"
+    input_dir.mkdir()
+    files = [
+        (input_dir / "crypto.trades-1.jsonl", [crypto, later_crypto]),
+        (input_dir / "gold.quotes-2.jsonl", [gold]),
+    ]
+    for index, (path, records) in enumerate(files):
+        path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+        os.utime(path, (1_000_000_000 + index * 100,) * 2)
+
+    _run(spark, input_dir, tmp_path, memory_sink, ["--max-files-per-trigger", "1"])
+
+    symbols = set(memory_sink.table("ohlcv_1m")["symbol"])
+    assert gold["symbol"] in symbols, symbols
+    assert crypto["symbol"] in symbols
