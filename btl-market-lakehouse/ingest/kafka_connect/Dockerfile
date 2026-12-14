@@ -16,7 +16,11 @@
 ARG STRIMZI_VERSION=0.45.0
 ARG KAFKA_VERSION=3.9.0
 ARG BASE_IMAGE=quay.io/strimzi/kafka:${STRIMZI_VERSION}-kafka-${KAFKA_VERSION}
-ARG S3_CONNECTOR_VERSION=10.5.17
+# 10.6.x, not 10.5.x: 10.5.17 calls org.apache.kafka.common.utils.Utils.join(Collection,
+# String), which Kafka 3.9 no longer has, so every PUT of the connector config failed
+# with NoSuchMethodError -> HTTP 500 (seen on minikube 2026-12-14). 10.6.x uses
+# String.join instead.
+ARG S3_CONNECTOR_VERSION=10.6.22
 
 FROM alpine:3.20 AS plugin
 ARG S3_CONNECTOR_VERSION
