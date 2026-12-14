@@ -592,7 +592,8 @@
             ]
           }
         }
-      ]
+      ],
+      "timeFrom": "120d"
     },
     {
       "id": 7,
@@ -776,7 +777,8 @@
         "overrides": []
       },
       "options": {},
-      "transformations": []
+      "transformations": [],
+      "timeFrom": "365d"
     },
     {
       "id": 10,

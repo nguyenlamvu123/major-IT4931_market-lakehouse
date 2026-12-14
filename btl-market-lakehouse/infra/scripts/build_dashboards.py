@@ -71,12 +71,13 @@ def _panel(
     options: dict | None = None,
     field_defaults: dict | None = None,
     transformations: list[dict] | None = None,
+    time_from: str | None = None,
 ) -> dict:
     x, y, w, h = grid
     defaults: dict[str, Any] = dict(field_defaults or {})
     if unit:
         defaults["unit"] = unit
-    return {
+    panel: dict[str, Any] = {
         "id": panel_id,
         "type": kind,
         "title": title,
@@ -88,6 +89,10 @@ def _panel(
         "options": options or {},
         "transformations": transformations or [],
     }
+    if time_from:
+        # Daily batch series: a dashboard range of minutes would show an empty chart.
+        panel["timeFrom"] = time_from
+    return panel
 
 
 def _dashboard(uid: str, title: str, panels: list[dict], variables: list[dict], refresh: str) -> dict:
@@ -226,6 +231,7 @@ def market_dashboard() -> dict:
             description="daily_summary của batch layer (C): cổ phiếu, vàng, trái phiếu, crypto, USD trên cùng thang.",
             transformations=[{"id": "convertFieldType", "options": {
                 "conversions": [{"targetField": "day", "destinationType": "time"}]}}],
+            time_from="120d",
         ),
         _panel(
             7,
@@ -267,6 +273,7 @@ def market_dashboard() -> dict:
                 ("spread_10y_2y", "Spread 10Y-2Y", "number"),
             ])],
             unit="percent",
+            time_from="365d",
         ),
         _panel(
             10,
