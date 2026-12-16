@@ -57,16 +57,32 @@ def read_files(
     )
 
 
-def clean_trades(trades: DataFrame) -> DataFrame:
+#: Trades stamped more than this ahead of the driver clock are dropped (see clean_trades).
+MAX_FUTURE_MS = 5_000
+
+
+def clean_trades(trades: DataFrame, max_future_ms: int = MAX_FUTURE_MS) -> DataFrame:
     """Drop records that violate the trade contract and add ``event_ts`` (UTC timestamp).
 
     Producers already validate, so this only guards against hand-made messages; a
     malformed JSON value becomes an all-null row and is dropped here.
+
+    Future timestamps: the watermark is the maximum event time seen by the query (all
+    symbols and topics together) minus the delay, and it never moves back. One trade
+    stamped 10:01:31 that arrives at 10:00:48 (a source with a skewed clock, a bad
+    replay file) would push the watermark to 10:01:01, close every 10:00 bar early and
+    make the genuine trades of 10:00:49-10:00:59 count as late. Trades more than
+    ``max_future_ms`` ahead of ``current_timestamp()`` (fixed per micro-batch) are
+    therefore dropped before the watermark sees them; they stay in bronze for the batch
+    layer and for investigation. Replay with ``--rebase-time`` stamps trades with the
+    wall clock, so it is not affected.
     """
+    newest_allowed = F.expr("unix_millis(current_timestamp())") + F.lit(max_future_ms)
     return (
         trades.filter(F.col("trade_id").isNotNull())
         .filter(F.col("symbol").isNotNull())
         .filter(F.col("event_time").isNotNull())
+        .filter(F.col("event_time") <= newest_allowed)
         .filter(F.col("price") > 0)
         .filter(F.col("volume") >= 0)
         .withColumn("event_ts", F.expr("timestamp_millis(event_time)"))

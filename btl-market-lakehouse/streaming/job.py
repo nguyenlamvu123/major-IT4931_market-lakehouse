@@ -107,6 +107,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # PDF Kiến trúc, "Watermark": late trades beyond this delay no longer change a bar.
     parser.add_argument("--watermark", default="30 seconds")
     parser.add_argument(
+        "--max-future-seconds",
+        type=float,
+        default=5.0,
+        help="drop trades stamped further ahead of the driver clock (protects the watermark)",
+    )
+    parser.add_argument(
         "--queries",
         default=",".join(query.name for query in BAR_QUERIES),
         help="subset of streaming queries to start",
@@ -184,7 +190,7 @@ def trade_stream(spark: SparkSession, args: argparse.Namespace) -> DataFrame:
             starting_offsets=args.starting_offsets,
             max_offsets_per_trigger=args.max_offsets_per_trigger or None,
         )
-    return dedupe_trades(clean_trades(raw), args.watermark)
+    return dedupe_trades(clean_trades(raw, int(args.max_future_seconds * 1000)), args.watermark)
 
 
 def _to_pandas_utc(frame: DataFrame) -> pd.DataFrame:
