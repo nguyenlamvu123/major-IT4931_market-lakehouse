@@ -3,7 +3,8 @@ KUBECONFORM_CRDS := https://raw.githubusercontent.com/datreeio/CRDs-catalog/main
 
 .PHONY: help venv install samples demo demo-up demo-down report test lint verify smoke \
 	dev-up dev-down topics cassandra-init minio-init api branches \
-	up down images images-local secrets status port-forward apply apps k8s-topics k8s-validate dashboards batch-once
+	up down images images-local secrets status port-forward apply apps k8s-topics k8s-validate dashboards batch-once \
+	kafka-3 kafka-1
 
 help:
 	@echo "Laptop (no cluster):"
@@ -33,6 +34,8 @@ help:
 	@echo "  status          Pods and custom resources per namespace"
 	@echo "  port-forward    Grafana :3000, API :8000, Airflow :8080, Prometheus :9090, MinIO :9001"
 	@echo "  batch-once      Run the batch pipeline once (silver 160 days + gold today), no Airflow catch-up"
+	@echo "  kafka-3         Running cluster -> 3 Kafka brokers, replication 3, min.insync 2 (data kept)"
+	@echo "  kafka-1         Back to 1 broker, replication 1"
 	@echo "  k8s-topics      Regenerate KafkaTopic CRs from contracts/topics.yaml"
 	@echo "  k8s-validate    kustomize build + kubeconform (if installed)"
 	@echo "  dashboards      Regenerate Grafana dashboards (infra/scripts/build_dashboards.py)"
@@ -118,6 +121,12 @@ port-forward:
 batch-once:
 	bash infra/scripts/batch-once.sh
 
+kafka-3:
+	bash infra/scripts/kafka-brokers.sh 3
+
+kafka-1:
+	bash infra/scripts/kafka-brokers.sh 1
+
 apply:
 	bash -c 'source infra/scripts/lib.sh && render_platform | kubectl apply -f -'
 
@@ -126,12 +135,16 @@ apps:
 
 k8s-topics:
 	$(PYTHON) -m infra.scripts.gen_kafka_topics
+	$(PYTHON) -m infra.scripts.gen_kafka_topics --replicas 3 --min-insync 2 \
+		--output infra/kafka-3/topics-rf3.yaml
 
 dashboards:
 	$(PYTHON) -m infra.scripts.build_dashboards
 
 k8s-validate:
 	$(PYTHON) -m infra.scripts.gen_kafka_topics --check
+	$(PYTHON) -m infra.scripts.gen_kafka_topics --replicas 3 --min-insync 2 \
+		--output infra/kafka-3/topics-rf3.yaml --check
 	$(PYTHON) -m infra.scripts.build_dashboards --check
 	kustomize build --load-restrictor LoadRestrictionsNone infra/k8s > /tmp/btl-rendered.yaml
 	kubeconform -strict -summary -ignore-missing-schemas -schema-location default \

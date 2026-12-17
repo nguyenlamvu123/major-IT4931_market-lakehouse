@@ -17,7 +17,8 @@
 #
 # Every step is idempotent (helm upgrade --install, kubectl apply), so re-running after a
 # failure continues where it stopped. Tunables: MINIKUBE_CPUS, MINIKUBE_MEMORY,
-# MINIKUBE_DISK, MINIKUBE_DRIVER, SKIP_IMAGES=1, SKIP_APPS=1, SKIP_AIRFLOW=1.
+# MINIKUBE_DISK, MINIKUBE_DRIVER, SKIP_IMAGES=1, SKIP_APPS=1, SKIP_AIRFLOW=1,
+# KAFKA_BROKERS=3 (3 Kafka brokers, replication 3; minikube memory defaults to 20g then).
 set -euo pipefail
 # shellcheck source=infra/scripts/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -26,7 +27,13 @@ source "${HELM_DIR}/versions.env"
 need minikube kubectl helm
 
 MINIKUBE_CPUS="${MINIKUBE_CPUS:-6}"
-MINIKUBE_MEMORY="${MINIKUBE_MEMORY:-16g}"
+# 3 brokers add about 2-3 GB (infra/kafka-3/broker-pool.yaml) on top of ~11 GB measured
+# with 1 broker (2026-12-14), so give the cluster more room.
+if [[ "$(kafka_brokers)" == "3" ]]; then
+  MINIKUBE_MEMORY="${MINIKUBE_MEMORY:-20g}"
+else
+  MINIKUBE_MEMORY="${MINIKUBE_MEMORY:-16g}"
+fi
 MINIKUBE_DISK="${MINIKUBE_DISK:-40g}"
 MINIKUBE_DRIVER="${MINIKUBE_DRIVER:-docker}"
 # Pinned: the chart versions in helm/versions.env (Strimzi 0.45, kube-prometheus-stack 61,
