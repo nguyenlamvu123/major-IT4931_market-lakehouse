@@ -103,6 +103,10 @@ spec:
     cores: 1
     coreLimit: 1200m
     memory: 1g
+    # Default overhead (max(10%, 384m)) was too small: on K8s the executor was OOMKilled
+    # (exit 137) every 15-20 minutes on 2026-12-18. Off-heap use (Netty, Kafka consumers,
+    # S3A buffers, state store snapshots) grows with four queries.
+    memoryOverhead: 768m
     labels:
       app.kubernetes.io/name: speed-layer
       app.kubernetes.io/component: executor
