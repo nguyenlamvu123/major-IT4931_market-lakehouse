@@ -29,7 +29,7 @@ from ingest.producers.treasury_csv import (
     parse_treasury_csv,
 )
 from ingest.producers.treasury_fred import parse_fred_observations
-from ingest.producers.yahoo import latest_quotes
+from ingest.producers.yahoo import candle_quotes, latest_quotes
 
 INGEST = 1_794_218_500_000
 
@@ -224,6 +224,47 @@ def test_yahoo_maps_gold_and_dxy_to_their_topics() -> None:
     for record in records:
         producer.publish(record)
     assert sorted(topic for topic, _, _ in kafka.sent) == ["fx.dxy", "gold.quotes"]
+
+
+def _gold_frame(minutes: list[str], closes: list[float]) -> pd.DataFrame:
+    index = pd.DatetimeIndex([f"2026-11-09T15:{m}:00Z" for m in minutes], name="Datetime")
+    return pd.concat(
+        {"GC=F": pd.DataFrame({"Close": closes, "Volume": [10.0] * len(closes)}, index=index)},
+        axis=1,
+    )
+
+
+def test_yahoo_publishes_every_complete_candle_once() -> None:
+    """The newest row is still forming and waits; a poll that finds two new complete
+    candles publishes both (the old newest-row-only poller skipped one of them)."""
+    last_sent: dict[str, int] = {}
+    first = candle_quotes(
+        _gold_frame(["28", "29", "30"], [1.0, 2.0, 3.0]), ["GC=F"], last_sent, INGEST
+    )
+    # First poll: only the newest complete candle (15:29), not the whole day, not 15:30.
+    assert [r["price"] for r in first] == [2.0]
+
+    again = candle_quotes(
+        _gold_frame(["28", "29", "30"], [1.0, 2.0, 3.5]), ["GC=F"], last_sent, INGEST
+    )
+    assert again == []
+
+    later = candle_quotes(
+        _gold_frame(["29", "30", "31", "32"], [2.0, 3.5, 4.0, 5.0]), ["GC=F"], last_sent, INGEST
+    )
+    assert [r["price"] for r in later] == [3.5, 4.0]
+    assert [r["event_time"] for r in later] == [1_794_238_200_000, 1_794_238_260_000]
+    assert all(validate_trade(record) == [] for record in later)
+
+
+def test_yahoo_backlog_is_capped() -> None:
+    last_sent = {"GC=F": 0}
+    minutes = [f"{m:02d}" for m in range(0, 30)]
+    records = candle_quotes(
+        _gold_frame(minutes, [float(m) for m in range(30)]), ["GC=F"], last_sent, INGEST,
+        max_backlog=5,
+    )
+    assert [r["price"] for r in records] == [24.0, 25.0, 26.0, 27.0, 28.0]
 
 
 def test_fred_publishes_all_contract_series() -> None:
