@@ -28,4 +28,4 @@ gold:
 checkpoints:
   # Spark Structured Streaming state (B). One directory per streaming query.
   pattern: s3a://checkpoints/{job}/
-  jobs: [speed-ohlcv-1m, speed-ohlcv-5m]
+  jobs: [speed-ohlcv-1m, speed-ohlcv-5m, speed-ohlcv-1m-delayed, speed-ohlcv-5m-delayed]

@@ -204,36 +204,67 @@ def test_spike_across_micro_batches_reaches_alert_and_indicator_tables(
     assert newest["zscore_30m"] > 10
 
 
-def test_delayed_yahoo_quote_is_not_dropped_by_crypto_watermark(
-    spark, memory_sink, tmp_path
-) -> None:
-    """Live mode: Yahoo publishes 1-minute candles minutes after their start time (CME and
-    ICE data are delayed), while Binance keeps the shared event-time watermark at
-    now - 30 s. Verified on Spark 3.5: the window aggregation in update mode does not drop
-    such rows; it opens a fresh state for the old window, emits the bar and evicts the
-    state in the same batch. So gold/DXY bars still reach Cassandra, only with a large
-    ``speed_bar_latency`` (about 10 minutes, the Yahoo delay itself). This test guards that
-    behaviour: if a Spark upgrade starts filtering late rows, it fails and the slow topics
-    need their own query with a longer watermark."""
+def _steady_crypto_then_delayed_gold(tmp_path: Path) -> tuple[Path, dict, dict]:
+    """Live mode in steady state: three batches of Binance trades one minute apart move the
+    watermark forward, then a Yahoo gold candle arrives about 10 minutes after its start
+    (CME/ICE data are delayed), the way gold.quotes looks in Kafka."""
     crypto = json.loads((SAMPLES / "crypto.trades.jsonl").read_text(encoding="utf-8").splitlines()[0])
     gold = json.loads((SAMPLES / "gold.quotes.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    gold = dict(gold, trade_id="a" * 16, event_time=crypto["event_time"] - 10 * 60_000)
-    later_crypto = dict(crypto, trade_id="b" * 16, event_time=crypto["event_time"] + 60_000)
+    gold = dict(gold, trade_id="a" * 16, event_time=crypto["event_time"] - 8 * 60_000)
     input_dir = tmp_path / "delayed"
     input_dir.mkdir()
     files = [
-        (input_dir / "crypto.trades-1.jsonl", [crypto, later_crypto]),
-        (input_dir / "gold.quotes-2.jsonl", [gold]),
-    ]
+        (input_dir / f"crypto.trades-{minute}.jsonl", [
+            dict(crypto, trade_id=f"{minute}" * 16, event_time=crypto["event_time"] + minute * 60_000)
+        ])
+        for minute in range(3)
+    ] + [(input_dir / "gold.quotes-3.jsonl", [gold])]
     for index, (path, records) in enumerate(files):
         path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
         os.utime(path, (1_000_000_000 + index * 100,) * 2)
+    return input_dir, crypto, gold
+
+
+def test_delayed_yahoo_quote_gets_its_own_watermark(spark, memory_sink, tmp_path) -> None:
+    """gold.quotes / fx.dxy go through the *-delayed queries (20-minute watermark), so a
+    quote 10 minutes behind Binance still becomes a 1m and a 5m bar."""
+    input_dir, crypto, gold = _steady_crypto_then_delayed_gold(tmp_path)
 
     _run(spark, input_dir, tmp_path, memory_sink, ["--max-files-per-trigger", "1"])
 
+    for table in ("ohlcv_1m", "ohlcv_5m"):
+        symbols = set(memory_sink.table(table)["symbol"])
+        assert {gold["symbol"], crypto["symbol"]} <= symbols, (table, symbols)
+    bar = _final_rows(memory_sink.table("ohlcv_1m")).loc[gold["symbol"]].iloc[0]
+    assert bar["close"] == gold["price"]
+
+
+def test_shared_watermark_drops_delayed_yahoo_quote(spark, memory_sink, tmp_path) -> None:
+    """The bug the delayed queries fix: with every topic in one query (no delayed topics)
+    the Binance-driven 30 s watermark drops the gold quote as late."""
+    input_dir, crypto, gold = _steady_crypto_then_delayed_gold(tmp_path)
+
+    _run(
+        spark,
+        input_dir,
+        tmp_path,
+        memory_sink,
+        ["--max-files-per-trigger", "1", "--delayed-topics", "", "--queries", "speed-ohlcv-1m"],
+    )
+
     symbols = set(memory_sink.table("ohlcv_1m")["symbol"])
-    assert gold["symbol"] in symbols, symbols
     assert crypto["symbol"] in symbols
+    assert gold["symbol"] not in symbols
+
+
+def test_query_topics_split_realtime_and_delayed() -> None:
+    from streaming.job import BAR_QUERIES, parse_args, query_topics
+
+    args = parse_args([])
+    by_name = {query.name: query_topics(args, query) for query in BAR_QUERIES}
+    assert by_name["speed-ohlcv-1m"] == ["crypto.trades", "stocks.trades"]
+    assert by_name["speed-ohlcv-1m-delayed"] == ["gold.quotes", "fx.dxy"]
+    assert by_name["speed-ohlcv-5m-delayed"] == ["gold.quotes", "fx.dxy"]
 
 
 def _future_then_genuine(tmp_path: Path) -> tuple[Path, dict, dict]:

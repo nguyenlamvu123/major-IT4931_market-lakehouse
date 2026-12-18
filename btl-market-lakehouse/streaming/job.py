@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Speed layer entrypoint: trades -> 1m/5m OHLCV -> indicators/alerts -> sinks.
 
-Two independent streaming queries read the same trade topics, each with its own
-checkpoint under ``s3a://checkpoints/<query>/``:
+Four independent streaming queries, each with its own checkpoint under
+``s3a://checkpoints/<query>/``. ``speed-ohlcv-1m`` / ``-5m`` read the real-time topics
+(Binance, Alpaca) with a 30 s watermark; ``speed-ohlcv-1m-delayed`` / ``-5m-delayed``
+read the Yahoo topics (gold.quotes, fx.dxy) with a 20-minute watermark (see
+``DELAYED_TOPICS``):
 
     main
       -> start_queries
@@ -30,6 +33,7 @@ import argparse
 import logging
 import os
 import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -80,11 +84,23 @@ class BarQuery:
     table: str
     #: Indicators and alerts are derived from 1-minute bars only (z-score vs 30 minutes).
     derive_indicators: bool
+    #: Reads ``--delayed-topics`` with ``--delayed-watermark`` instead of the others.
+    delayed: bool = False
 
+
+#: Yahoo publishes 1-minute candles of COMEX gold and ICE DXY about 10 minutes after the
+#: candle starts (exchange data delay). Spark keeps one event-time watermark per query,
+#: and in the real-time queries Binance holds it at "newest trade - 30 s", so every Yahoo
+#: quote is older than the watermark on arrival and is dropped as late (seen live
+#: 2026-12-18: gold.quotes offsets grew, no GC=F bar in ohlcv_1m). These topics therefore
+#: get their own queries, with a watermark longer than the Yahoo delay.
+DELAYED_TOPICS = ("gold.quotes", "fx.dxy")
 
 BAR_QUERIES = (
     BarQuery("speed-ohlcv-1m", "1 minute", "ohlcv_1m", derive_indicators=True),
     BarQuery("speed-ohlcv-5m", "5 minutes", "ohlcv_5m", derive_indicators=False),
+    BarQuery("speed-ohlcv-1m-delayed", "1 minute", "ohlcv_1m", True, delayed=True),
+    BarQuery("speed-ohlcv-5m-delayed", "5 minutes", "ohlcv_5m", False, delayed=True),
 )
 
 
@@ -106,6 +122,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     # PDF Kiến trúc, "Watermark": late trades beyond this delay no longer change a bar.
     parser.add_argument("--watermark", default="30 seconds")
+    parser.add_argument(
+        "--delayed-topics",
+        default=",".join(DELAYED_TOPICS),
+        help="topics published minutes after event time; read by the *-delayed queries",
+    )
+    parser.add_argument(
+        "--delayed-watermark",
+        default="20 minutes",
+        help="watermark of the *-delayed queries, longer than the source delay",
+    )
     parser.add_argument(
         "--max-future-seconds",
         type=float,
@@ -178,8 +204,16 @@ def build_sink(args: argparse.Namespace) -> Sink:
     return ParquetSink(args.parquet_path)
 
 
-def trade_stream(spark: SparkSession, args: argparse.Namespace) -> DataFrame:
+def query_topics(args: argparse.Namespace, query: BarQuery) -> list[str]:
+    """The ``--topics`` this query reads: delayed ones or the real-time rest."""
+    delayed = {topic for topic in args.delayed_topics.split(",") if topic}
     topics = [topic for topic in args.topics.split(",") if topic]
+    return [topic for topic in topics if (topic in delayed) == query.delayed]
+
+
+def trade_stream(
+    spark: SparkSession, args: argparse.Namespace, topics: list[str], watermark: str
+) -> DataFrame:
     if args.source == "files":
         raw = read_files(spark, args.input, topics, args.max_files_per_trigger)
     else:
@@ -190,7 +224,7 @@ def trade_stream(spark: SparkSession, args: argparse.Namespace) -> DataFrame:
             starting_offsets=args.starting_offsets,
             max_offsets_per_trigger=args.max_offsets_per_trigger or None,
         )
-    return dedupe_trades(clean_trades(raw, int(args.max_future_seconds * 1000)), args.watermark)
+    return dedupe_trades(clean_trades(raw, int(args.max_future_seconds * 1000)), watermark)
 
 
 def _to_pandas_utc(frame: DataFrame) -> pd.DataFrame:
@@ -218,6 +252,9 @@ class SpeedLayer:
         self.alert_publisher = alert_publisher
         self.state = state or IndicatorState()
         self.metrics = metrics
+        # Two queries derive indicators (real-time and delayed 1m bars); Spark runs each
+        # query's foreachBatch on its own thread, and IndicatorState is not thread-safe.
+        self._state_lock = threading.Lock()
 
     def handler(self, query: BarQuery) -> Callable[[DataFrame, int], None]:
         def process(batch_df: DataFrame, batch_id: int) -> None:
@@ -244,7 +281,8 @@ class SpeedLayer:
             self.metrics.record_latency(query.name, latency_seconds(pdf))
         if pdf.empty or not query.derive_indicators:
             return
-        update = self.state.update(pdf, pd.Timestamp.now(tz="UTC"))
+        with self._state_lock:
+            update = self.state.update(pdf, pd.Timestamp.now(tz="UTC"))
         if not update.indicators.empty:
             self.sink.write(
                 "indicators_latest",
@@ -276,9 +314,11 @@ def start_queries(
     wanted = {name for name in args.queries.split(",") if name}
     queries: list[StreamingQuery] = []
     for query in BAR_QUERIES:
-        if query.name not in wanted:
+        topics = query_topics(args, query)
+        if query.name not in wanted or not topics:
             continue
-        bars = aggregate_ohlcv(trade_stream(spark, args), query.window)
+        watermark = args.delayed_watermark if query.delayed else args.watermark
+        bars = aggregate_ohlcv(trade_stream(spark, args, topics, watermark), query.window)
         writer = (
             bars.writeStream.queryName(query.name)
             .outputMode("update")
@@ -317,7 +357,7 @@ def main(argv: list[str] | None = None) -> None:
             query.awaitTermination()
         return
     # A failing query stops the driver; the SparkApplication restartPolicy brings it
-    # back and both queries resume from their checkpoints.
+    # back and every query resumes from their checkpoints.
     spark.streams.awaitAnyTermination()
 
 

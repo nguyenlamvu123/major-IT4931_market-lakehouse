@@ -41,6 +41,7 @@ def test_spark_application_follows_infra_contract() -> None:
     assert f"{args.cassandra_host}:9042" == infra["services"]["cassandra"]
     assert args.checkpoint_root == "s3a://checkpoints"
     assert args.watermark == "30 seconds"
+    assert args.delayed_watermark == "20 minutes"
     assert args.trigger == "5 seconds"
     assert args.metrics_port == 9108
 

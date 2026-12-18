@@ -1,7 +1,7 @@
 """Prometheus metrics of the speed layer (contract ``contracts/infra.yaml`` -> metrics).
 
 Exposed by the driver on port 9108 (``/metrics``), one series per streaming query
-(label ``query`` = ``speed-ohlcv-1m`` / ``speed-ohlcv-5m``):
+(label ``query`` = ``speed-ohlcv-1m`` / ``speed-ohlcv-5m`` / ``*-delayed``):
 
 - ``market_speed_input_rows_per_second``: trades arriving from Kafka/files.
 - ``market_speed_processed_rows_per_second``: trades Spark processed.

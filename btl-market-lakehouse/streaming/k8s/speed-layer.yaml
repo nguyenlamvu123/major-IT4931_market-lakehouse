@@ -35,6 +35,9 @@ spec:
     - 5 seconds
     - --watermark
     - 30 seconds
+    # Yahoo gold/DXY arrive ~10 min after event time: own queries, longer watermark.
+    - --delayed-watermark
+    - 20 minutes
     - --checkpoint-root
     - s3a://checkpoints
     - --cassandra-host
@@ -42,7 +45,7 @@ spec:
     - --metrics-port
     - "9108"
   # A streaming job must never stay down: the driver is recreated after a crash or a
-  # deleted pod and both queries resume from s3a://checkpoints/<query>/.
+  # deleted pod and every query resumes from s3a://checkpoints/<query>/.
   restartPolicy:
     type: Always
     onFailureRetryInterval: 10

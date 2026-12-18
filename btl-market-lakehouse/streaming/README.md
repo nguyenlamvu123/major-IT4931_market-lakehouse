@@ -22,12 +22,18 @@ Kafka crypto.trades, stocks.trades, gold.quotes, fx.dxy  (hoặc file contracts/
         foreachBatch: upsert ohlcv_5m
 ```
 
-Hai query đọc nguồn độc lập, mỗi query có checkpoint riêng: `s3a://checkpoints/speed-ohlcv-1m/`
-và `s3a://checkpoints/speed-ohlcv-5m/`.
+Bốn query đọc nguồn độc lập, mỗi query có checkpoint riêng `s3a://checkpoints/<tên query>/`.
+Hai query trên đọc các topic thời gian thực (crypto.trades, stocks.trades) với watermark 30 s.
+Hai query `speed-ohlcv-1m-delayed` và `speed-ohlcv-5m-delayed` làm y hệt nhưng chỉ đọc
+`gold.quotes`, `fx.dxy` với watermark 20 phút (`--delayed-topics`, `--delayed-watermark`).
+Lý do: Yahoo gửi nến 1 phút của vàng COMEX và DXY trễ khoảng 10 phút. Watermark là của cả
+query, Binance giữ nó ở mức "trade mới nhất trừ 30 s", nên nếu chung query thì mọi quote
+Yahoo đến nơi đã cũ hơn watermark và bị bỏ như dữ liệu trễ (thấy trên K8s ngày 2026-12-18:
+offset gold.quotes tăng nhưng ohlcv_1m không có nến GC=F).
 
 | File | Vai trò |
 |---|---|
-| `job.py` | Entrypoint: tham số CLI, SparkSession, khởi động 2 query, `SpeedLayer.process_bars` |
+| `job.py` | Entrypoint: tham số CLI, SparkSession, khởi động 4 query, `SpeedLayer.process_bars` |
 | `ohlcv.py` | Nguồn Kafka/file, làm sạch, watermark + bỏ trùng, gom nến OHLCV/VWAP |
 | `state.py` | `IndicatorState`: bộ đệm nến theo mã, chỉ báo, cảnh báo, chống phát lặp lên Kafka |
 | `sinks.py` | Cassandra (upsert), Parquet (chạy local), Kafka `alerts`, nạp lại state từ Cassandra |
@@ -87,7 +93,7 @@ tải gì từ Maven. Cần D chuẩn bị trước: Spark Operator (namespace `
 thực, thêm `CASSANDRA_USERNAME`/`CASSANDRA_PASSWORD` vào `driver.env`.
 
 Các tham số chính: `--watermark` (mặc định `30 seconds`), `--trigger` (`5 seconds`),
-`--queries` (`speed-ohlcv-1m,speed-ohlcv-5m`), `--output-mode cassandra|parquet`,
+`--delayed-watermark` (`20 minutes`), `--queries` (mặc định cả 4 query), `--output-mode cassandra|parquet`,
 `--metrics-port` (`9108`, đặt `0` để tắt).
 
 ## Quyết định thiết kế
