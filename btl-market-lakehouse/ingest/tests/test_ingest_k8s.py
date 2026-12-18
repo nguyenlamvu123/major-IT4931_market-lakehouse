@@ -81,6 +81,13 @@ def test_live_feeds_on_by_default_and_backups_off() -> None:
     }
 
 
+def test_alpaca_polls_rest_on_kubernetes() -> None:
+    """The free plan's single websocket was refused with 406 on every reconnect."""
+    deployment = next(doc for doc in _workloads() if doc["metadata"]["name"] == "producer-alpaca")
+    args = deployment["spec"]["template"]["spec"]["containers"][0]["args"]
+    assert args[args.index("--alpaca-mode") + 1] == "rest"
+
+
 def test_service_monitor_selects_producer_service() -> None:
     service = next(doc for doc in _docs() if doc["kind"] == "Service")
     monitor = next(doc for doc in _docs() if doc["kind"] == "ServiceMonitor")

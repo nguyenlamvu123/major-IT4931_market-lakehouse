@@ -1,4 +1,9 @@
-# Alpaca IEX websocket -> stocks.trades + stocks.bars (AAPL MSFT NVDA SPY GLD TLT IEF SHY).
+# Alpaca IEX trades -> stocks.trades (AAPL MSFT NVDA SPY GLD TLT IEF SHY), REST polling.
+# Why not the websocket (--alpaca-mode ws): a free Alpaca account allows one stream
+# connection, and on K8s every reconnect was refused with error 406 "connection limit
+# exceeded" (2026-12-14 and 2026-12-18), so no trade arrived. REST polls
+# /v2/stocks/{symbol}/trades every 15 s (8 requests per poll, free limit 200/min); trades
+# reach Kafka up to ~15 s later and stocks.bars gets only the daily backfill bars.
 # Needs ALPACA_API_KEY/ALPACA_SECRET_KEY in secret market-api-keys (make secrets);
 # without them the pod exits at start-up and stays in CrashLoopBackOff.
 apiVersion: apps/v1
@@ -35,7 +40,7 @@ spec:
         - --source
         - alpaca
         - --alpaca-mode
-        - ws
+        - rest
         envFrom:
         - configMapRef:
             name: ingest-config
