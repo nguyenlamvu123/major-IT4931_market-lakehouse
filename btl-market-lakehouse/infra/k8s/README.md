@@ -11,9 +11,21 @@ make status    # pod/CR theo namespace
 make down      # gỡ toàn bộ
 ```
 
+## Lần đầu trên Mac M1 (32 GB)
+
+1. Docker Desktop > Settings > Resources: Memory 20 GB, CPUs 8, Disk 100 GB. **Không** bật
+   "Enable Kubernetes" của Docker Desktop (minikube tự dựng cụm riêng).
+2. `brew install minikube kubectl helm kustomize`
+3. Nếu đã có cụm minikube cũ (khác Kubernetes v1.31.4 hoặc ít RAM hơn 16 GB): `minikube delete`.
+4. `caffeinate -dims &` rồi `make up 2>&1 | tee ~/k8s-up.log` (lần đầu 30–45 phút).
+5. `make status`, `make port-forward`, mở Grafana :3000 (admin/admin).
+
+Lỗi giữa chừng: chạy lại `make up` (idempotent). Máy chật: `SKIP_AIRFLOW=1 make up`.
+
 ## Thứ tự dựng (`infra/scripts/up.sh`)
 
-1. `minikube start --cpus 6 --memory 16g`
+0. Kiểm tra Docker Desktop đủ RAM, tạo cụm `minikube start --kubernetes-version v1.31.4 --cpus 6 --memory 16g`
+1. Build 6 image `btl/*:dev` (arm64) và `minikube image load` (trước Helm, vì Airflow và market-api dùng các image này)
 2. Helm (phiên bản chốt trong `helm/versions.env`; Strimzi 0.45 với Kafka 3.9.0, cùng
    version với compose và với KafkaConnect của A):
    - cert-manager
@@ -73,17 +85,27 @@ kubeconform -strict -summary -ignore-missing-schemas \
 `K8ssandraCluster`. Strimzi, SparkApplication và ServiceMonitor/PodMonitor đều được
 kiểm tra đầy đủ.
 
-## Demo 3 broker (slide "Hạ tầng" của PDF ý tưởng)
+## Kafka 3 broker (`infra/kafka-3`)
 
-1. Trong `kafka/kafka.yaml`, đặt `KafkaNodePool.spec.replicas: 3`, đổi các
-   `*.replication.factor` thành 3 và `min.insync.replicas` thành 2.
-2. Sinh lại topic:
-   `python -m infra.scripts.gen_kafka_topics --replicas 3 --min-insync 2`.
-3. Với K8ssandra 3 node, đặt `size: 3` và `REPLICATION=3` trong `cassandra/schema-job.yaml`.
+Overlay giữ node 0 (controller + broker) và thêm node pool `brokers` (id 1, 2, chỉ làm
+broker), nên quorum KRaft không đổi (Strimzi 0.45 không scale được controller). Mọi topic
+RF 3, `min.insync.replicas` 2: chịu được 1 broker chết mà vẫn ghi/đọc.
+
+- Cụm đang chạy, giữ dữ liệu: `make kafka-3` (`infra/scripts/kafka-brokers.sh`). Script nâng
+  RAM container minikube lên `KAFKA3_MEMORY` (mặc định 20g, Docker Desktop cần >= 22 GB;
+  `RAISE_MEMORY=0` để bỏ qua), thêm 2 broker, chuyển replica bằng
+  `kafka-reassign-partitions.sh` (Topic Operator không đổi được RF khi không có Cruise
+  Control), rồi apply overlay. Lúc Strimzi khởi động lại node 0, Kafka ngừng khoảng 1 phút.
+- Quay lại 1 broker: `make kafka-1`.
+- Cụm mới: `KAFKA_BROKERS=3 make up` (minikube mặc định 20g).
+- `make kafka-3` ghi `KAFKA_BROKERS=3` vào `.env`, nên `make apply` về sau vẫn dựng overlay.
+- 3 broker cùng nằm trên 1 máy ảo minikube: chống được pod Kafka chết, không chống được
+  máy hỏng. Cụm thật cần nhiều node và anti-affinity.
+- Cassandra 3 node: đặt `size: 3` và `REPLICATION=3` trong `cassandra/schema-job.yaml`.
 
 ## Giới hạn
 
-- Cấu hình dev chỉ có 1 broker và 1 node Cassandra, chưa bật auth và TLS. Muốn bật thì xem
+- Cấu hình dev mặc định có 1 broker (3 broker: `make kafka-3`) và 1 node Cassandra, chưa bật auth và TLS. Muốn bật thì xem
   `docs/lessons/` (mảng 10: bảo mật).
 - Grafana dùng Infinity datasource đọc market-api. Lý do: Cassandra không có datasource
   Grafana chính thức.

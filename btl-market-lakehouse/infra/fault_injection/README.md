@@ -24,6 +24,18 @@ Mỗi script in ra:
 Tên Deployment replay và biến tốc độ do vai A đặt. Nếu khác mặc định, ghi đè bằng
 `REPLAY_DEPLOYMENT=... REPLAY_SPEED_ENV=...`.
 
+## Demo Docker (`make demo-up`), có kiểm tra exactly-once
+
+| Lệnh | Làm gì |
+|---|---|
+| `bash infra/fault_injection/demo/run.sh speed-kill` | `kill -9` speed layer, bật lại từ checkpoint |
+| `bash infra/fault_injection/demo/run.sh cassandra-stop` | Dừng Cassandra `DOWN` giây (mặc định 30) |
+| `bash infra/fault_injection/demo/run.sh kafka-stop` | Dừng broker Kafka `DOWN` giây |
+
+Mỗi lần chạy xoá bảng nến, bật speed layer với checkpoint mới, gây lỗi, khôi phục, rồi so
+nến trong Cassandra với nến tính lại từ mọi bản ghi Kafka của lần thử. Kết quả đo ngày
+2026-12-14 nằm trong `docs/lessons/D-fault-injection.md`.
+
 ## Docker Compose (stack `docker-compose.full.yml`)
 
 | Script | Làm gì |

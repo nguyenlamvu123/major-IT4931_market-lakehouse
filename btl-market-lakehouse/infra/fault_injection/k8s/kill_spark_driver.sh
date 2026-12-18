@@ -7,12 +7,15 @@ source "$(dirname "$0")/lib.sh"
 APP="${APP:-speed-layer}"
 SELECTOR="sparkoperator.k8s.io/app-name=${APP},spark-role=driver"
 OLD="$(kubectl -n spark get pod -l "${SELECTOR}" -o jsonpath='{.items[0].metadata.name}')"
+# Spark Operator recreates the driver under the same name (<app>-driver), so the new pod
+# is told apart by its UID, not its name.
+OLD_UID="$(kubectl -n spark get pod "${OLD}" -o jsonpath='{.metadata.uid}')"
 
 banner "delete driver ${OLD} of SparkApplication ${APP}"
 kubectl -n spark delete pod "${OLD}" --wait=false
 observe "Spark streaming: dòng xử lý/giây về 0, offsets chưa đọc tăng; Độ trễ giao dịch -> Cassandra vượt 10 s"
-until kubectl -n spark get pod -l "${SELECTOR}" -o jsonpath='{range .items[*]}{.metadata.name} {.status.phase}{"\n"}{end}' \
-  | grep -v "^${OLD} " | grep -q " Running$"; do
+until kubectl -n spark get pod -l "${SELECTOR}" -o jsonpath='{range .items[*]}{.metadata.uid} {.status.phase}{"\n"}{end}' \
+  | grep -v "^${OLD_UID} " | grep -q " Running$"; do
   sleep 2
 done
 banner "new driver running after $(elapsed)s"

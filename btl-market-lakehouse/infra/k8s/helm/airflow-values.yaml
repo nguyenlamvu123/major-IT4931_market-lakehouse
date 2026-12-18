@@ -19,6 +19,18 @@ dags:
   gitSync:
     enabled: false
 
+# up.sh installs with `helm --wait`. With the chart's default Helm hooks the DB migration
+# job is a post-install hook, so it only starts after --wait sees scheduler/webserver
+# ready, while they wait (init container) for that migration: a deadlock that ends in
+# "Progress deadline exceeded" (seen on the M1 Mac 2026-12-14). The chart docs say to
+# turn the hooks off when using --wait.
+migrateDatabaseJob:
+  useHelmHooks: false
+  applyCustomEnv: false
+createUserJob:
+  useHelmHooks: false
+  applyCustomEnv: false
+
 # Use infra/k8s/airflow/postgres.yaml instead of the bundled bitnami PostgreSQL.
 postgresql:
   enabled: false

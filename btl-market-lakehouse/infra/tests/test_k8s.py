@@ -152,3 +152,11 @@ def test_kafka_version_is_the_same_on_compose_and_kubernetes() -> None:
     # Strimzi 0.45 is the operator line that runs Kafka 3.9.0 (role A's KafkaConnect).
     assert "STRIMZI_CHART_VERSION=0.45.0" in versions
     assert kafka["spec"]["kafka"]["version"] == "3.9.0"
+
+
+def test_airflow_jobs_do_not_deadlock_helm_wait() -> None:
+    values = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / "k8s/helm/airflow-values.yaml").read_text()
+    )
+    assert values["migrateDatabaseJob"]["useHelmHooks"] is False
+    assert values["createUserJob"]["useHelmHooks"] is False

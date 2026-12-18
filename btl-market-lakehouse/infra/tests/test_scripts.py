@@ -87,6 +87,25 @@ def test_env_file_is_read_not_executed(tmp_path: Path) -> None:
     assert not marker.exists()
 
 
+def test_missing_env_key_does_not_abort_strict_scripts(tmp_path: Path) -> None:
+    # secrets.sh runs under `set -euo pipefail`; a .env without MINIO_ACCESS_KEY used to
+    # make `x="$(env_value ...)"` exit 1 silently and stop `make up` at step 3/8.
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHER=1\n", encoding="utf-8")
+    command = (
+        f"set -euo pipefail; source {SCRIPTS / 'lib.sh'}; "
+        'value="$(env_value MINIO_ACCESS_KEY)"; echo "ok[${value}]"'
+    )
+    result = subprocess.run(
+        ["bash", "-c", command],
+        capture_output=True,
+        text=True,
+        env={"ENV_FILE": str(env_file), "PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "ok[]"
+
+
 def test_secrets_reach_every_namespace_that_reads_minio() -> None:
     secrets = (SCRIPTS / "secrets.sh").read_text(encoding="utf-8")
     # kafka: role A's KafkaConnect S3 sink writes bronze objects to MinIO.

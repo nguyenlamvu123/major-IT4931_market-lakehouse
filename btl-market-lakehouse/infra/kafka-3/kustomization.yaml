@@ -1,0 +1,24 @@
+# Kafka with 3 brokers (replication 3, min.insync 2) on top of the base platform.
+#
+# Base (infra/k8s): 1 dual-role node, replication 1. This overlay keeps that node (id 0,
+# controller + broker) and adds the node pool "brokers" (ids 1-2, broker only), so the
+# KRaft controller quorum does not change: Strimzi 0.45 cannot scale controllers.
+#
+#   KAFKA_BROKERS=3 make up        # new cluster with 3 brokers from the start
+#   make kafka-3                   # convert a running 1-broker cluster, data kept
+#   make kafka-1                   # back to 1 broker
+#
+# render_platform (infra/scripts/lib.sh) builds this overlay instead of infra/k8s when
+# KAFKA_BROKERS=3 is set in the environment or in .env.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../k8s
+  - broker-pool.yaml
+
+patches:
+  - path: kafka-config.yaml
+  # Generated: python -m infra.scripts.gen_kafka_topics --replicas 3 --min-insync 2 \
+  #   --output infra/kafka-3/topics-rf3.yaml
+  - path: topics-rf3.yaml

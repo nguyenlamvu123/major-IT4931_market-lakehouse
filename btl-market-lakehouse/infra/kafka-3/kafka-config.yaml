@@ -1,0 +1,17 @@
+# Cluster defaults for 3 brokers. Applies to topics created by Kafka itself
+# (__consumer_offsets, transactions, Kafka Connect's market-connect-* topics, which use
+# replication factor -1 = broker default). Contract topics set their own values in
+# topics-rf3.yaml.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: market
+  namespace: kafka
+spec:
+  kafka:
+    config:
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2

@@ -2,9 +2,8 @@
 # Bootstrap for every client: market-kafka-bootstrap.kafka.svc:9092 (contracts/infra.yaml).
 #
 # Dev (minikube on one laptop): 1 combined controller+broker node, replication 1.
-# Demo (PDF idea deck, slide "Hạ tầng"): set KafkaNodePool replicas: 3 and the
-# replication/ISR settings below to 3/2, then regenerate topics with
-#   python -m infra.scripts.gen_kafka_topics --replicas 3 --min-insync 2
+# 3 brokers, replication 3, min.insync 2: overlay infra/kafka-3 (adds a broker-only node
+# pool next to this node). Running cluster: make kafka-3; new cluster: KAFKA_BROKERS=3 make up.
 apiVersion: kafka.strimzi.io/v1beta2
 kind: KafkaNodePool
 metadata:
